@@ -1,0 +1,17 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { filterTasks, getStats, isOverdue, isTask, nextTaskId, validateDraft } from '../src/app/task.model.ts';
+const base = { id: 'DT-101', title: 'Build navigation', description: 'Keyboard accessibility', project: 'Platform', status: 'In progress', priority: 'High', assignee: 'Alex Chen', due: '2026-12-15' };
+const done = { ...base, id: 'DT-102', title: 'Write guide', project: 'Design system', status: 'Done', priority: 'Low' };
+const tasks = [base, done];
+const all = { query: '', project: 'All', priority: 'All' };
+test('search is case-insensitive and trims whitespace', () => assert.deepEqual(filterTasks(tasks, { ...all, query: ' NAVIGATION ' }), [base]));
+test('search includes description and ID', () => { assert.equal(filterTasks(tasks, { ...all, query: 'keyboard' }).length, 2); assert.deepEqual(filterTasks(tasks, { ...all, query: 'dt-102' }), [done]); });
+test('filters combine project and priority', () => { assert.deepEqual(filterTasks(tasks, { ...all, project: 'Platform', priority: 'High' }), [base]); assert.deepEqual(filterTasks(tasks, { ...all, project: 'Platform', priority: 'Low' }), []); });
+test('stats distinguish completed and active work', () => assert.deepEqual(getStats(tasks), { total: 2, active: 1, done: 1, high: 1, completion: 50 }));
+test('empty workspace has zero completion', () => assert.equal(getStats([]).completion, 0));
+test('next ID follows the largest numeric task ID', () => { assert.equal(nextTaskId([...tasks, { ...base, id: 'DT-120' }]), 'DT-121'); assert.equal(nextTaskId([]), 'DT-101'); });
+test('draft requires a title and project', () => { assert.equal(validateDraft({ ...base, title: '  ' }), 'Enter a task title.'); assert.equal(validateDraft({ ...base, project: '' }), 'Choose a project.'); });
+test('draft accepts valid leap date and rejects impossible dates', () => { assert.equal(validateDraft({ ...base, due: '2028-02-29' }), null); assert.equal(validateDraft({ ...base, due: '2026-02-29' }), 'Choose a valid due date.'); });
+test('overdue excludes completed tasks and tasks due today', () => { assert.equal(isOverdue(base, '2026-12-16'), true); assert.equal(isOverdue(done, '2026-12-16'), false); assert.equal(isOverdue(base, base.due), false); });
+test('stored records require expected fields and valid status', () => { assert.equal(isTask(base), true); assert.equal(isTask({ ...base, status: 'Unknown' }), false); assert.equal(isTask(null), false); assert.equal(isTask({ ...base, title: 7 }), false); });
